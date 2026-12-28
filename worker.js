@@ -231,6 +231,16 @@ const log=(env,type,ref,note)=>env.DB.prepare('INSERT INTO history(at,type,ref,n
 const view=j=>{const status=decide(j);return{...j,status,last_checked:j.checked_at?new Date(j.checked_at).toISOString().slice(0,16)+' UTC':null,
  checks:[1,j.closing_date&&status!=='EXPIRED'?1:0,j.link_ok===1?1:0,j.confirmed_at&&status==='VERIFIED_OPEN'?1:0]}};
 const json=(d,s=200)=>Response.json(d,{status:s,headers:{'cache-control':'no-store'}});
+// ADMIN_TOKEN is the owner. ADMIN_TEAM is optional: "name:token,name:token", tokens 32+ characters.
+function adminName(req,env){
+ const sent=req.headers.get('authorization')||'';
+ if(env.ADMIN_TOKEN&&sent==='Bearer '+env.ADMIN_TOKEN)return'owner';
+ for(const entry of String(env.ADMIN_TEAM||'').split(',')){
+  const i=entry.indexOf(':'),name=entry.slice(0,i).trim(),key=entry.slice(i+1).trim();
+  if(i>0&&name&&key.length>=32&&sent==='Bearer '+key)return name;
+ }
+ return null;
+}
 async function handle(req,env){
  const u=new URL(req.url),p=u.pathname;
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
@@ -246,7 +256,8 @@ async function handle(req,env){
   if(!await env.DB.prepare('SELECT 1 FROM vacancies WHERE id=?').bind(String(id)).first())return json({},404);
   await log(env,'report',String(id),String(reason).slice(0,100));return json({ok:1});
  }
- if(!env.ADMIN_TOKEN||req.headers.get('authorization')!=='Bearer '+env.ADMIN_TOKEN)return json({},401);
+ const who=adminName(req,env);
+ if(!who)return json({},401);
  if(p==='/api/admin'){
   const all=(await env.DB.prepare('SELECT * FROM vacancies').all()).results,c={};
   all.forEach(j=>{const s=decide(j);c[s]=(c[s]||0)+1});
@@ -303,7 +314,7 @@ async function handle(req,env){
   }
 
   const detail=changed?` application URL updated to ${nextUrl}`:'';
-  await log(env,'admin',vacancyId,`${action}:${detail} ${note.slice(0,500)}`);
+  await log(env,'admin',vacancyId,`${action}:${detail} [by ${who}] ${note.slice(0,500)}`);
   return json({ok:1,link_check_pending:changed});
  }
  return json({},404);

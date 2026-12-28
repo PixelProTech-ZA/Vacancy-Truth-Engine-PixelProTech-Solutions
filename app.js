@@ -37,7 +37,7 @@ const how=()=>main.innerHTML=`<h2>Four squares, four checks</h2><p>Each filled s
 <p><b>Verified</b> needs a responding link and employer evidence under 48 hours old, with no passed closing date. If no closing date is stated, that square stays empty.</p><p><b>Listed</b> means a recognised source shows it, but we have not proved it with the employer.</p>
 <p>A working link does not prove a job is open. No check guarantees employment. Never pay to apply.</p>`;
 async function admin(){
- if(!token){main.innerHTML='<input id="k" type="password" placeholder="Admin token" aria-label="Admin token"><button class="go" id="in">Sign in</button>';$('#in').onclick=()=>{token=$('#k').value;admin()};return}
+ if(!token){main.innerHTML='<input id="k" type="password" placeholder="Admin token" aria-label="Admin token"><button class="go" id="in">Sign in</button>';$('#in').onclick=()=>{token=$('#k').value.trim();admin()};return}
  try{const d=await api('admin');main.innerHTML=`<button class="go" id="sync">Sync and check now</button>
  <h2>Connections</h2>${Object.entries(d.sources).map(([k,v])=>`<p>${esc(k)}: ${esc(v)}</p>`).join('')}
  <h2>Vacancies</h2>${d.counts.map(c=>`<p>${esc(c.status)}: ${c.n}</p>`).join('')||'<p>None yet.</p>'}
