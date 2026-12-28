@@ -254,7 +254,8 @@ async function handle(req,env){
   const sources={};
   for(const[n,s]of Object.entries(SOURCES)){const last=await env.DB.prepare("SELECT note FROM history WHERE type='sync' AND ref=? ORDER BY at DESC LIMIT 1").bind(n).first();
    sources[n]=!env[s.key]?'API key missing':n==='govposts'&&!govAllowed(env)?'disabled, commercial permission needed':last?.note||'key set, not synced yet'}
-  return json({counts:Object.entries(c).map(([status,n])=>({status,n})),reports,sources});
+  const recheck=all.filter(j=>j.confirmed_at&&decide(j)==='NEEDS_REVIEW').slice(0,50).map(({id,title,employer,apply_url})=>({id,title,employer,apply_url}));
+  return json({recheck,counts:Object.entries(c).map(([status,n])=>({status,n})),reports,sources});
  }
  if(p==='/api/admin/sync'&&req.method==='POST'){
   const sources=await sync(env);
