@@ -11,15 +11,21 @@ const api=async(p,o={})=>{
  if(!r.ok){const error=Error(r.status);error.data=data;throw error}
  return data;
 };
-const card=j=>`<article><div class="q" role="img" aria-label="${j.checks.filter(Boolean).length} of 4 checks passed">${j.checks.map(c=>`<i class="${c?'on':''}"></i>`).join('')}</div><div>
-<h2>${esc(j.title)}</h2><p>${esc(j.employer||'Employer not stated')}<br><span class="m">${esc([j.city,j.province].filter(Boolean).join(', ')||'Location not stated')}. Closes: ${esc(j.closing_date||'not stated')}</span></p>
+const isCircular=j=>/dpsa\.gov\.za\/.*\.pdf/i.test(j.source_url||'');
+const statusText=j=>j.status==='VERIFIED_OPEN'?'Verified · employer evidence and link checked':(isCircular(j)?'Listed in DPSA circular':'Source listed')+' · not employer-confirmed';
+const closes=d=>{if(!d)return'Closing date not stated';const n=Math.floor((Date.parse(d.slice(0,10)+'T23:59:59+02:00')-Date.now())/864e5);
+ return n===0?'Closes today':n===1?'Closes tomorrow':n>1&&n<=7?`Closes in ${n} days`:`Closing date: ${d.slice(0,10)}`};
+const place=j=>{const c=j.city||'';if(j.province)return[c,j.province].filter(Boolean).join(', ');
+ return PROV.some(x=>c.includes(x))?c:[c,'Province not stated'].filter(Boolean).join(', ')};
+const card=j=>{const checks=j.checks.map((c,i)=>i===2&&isCircular(j)&&j.status!=='VERIFIED_OPEN'?0:c);return`<article><div class="q" role="img" aria-label="${checks.filter(Boolean).length} of 4 checks passed">${checks.map(c=>`<i class="${c?'on':''}"></i>`).join('')}</div><div>
+<h2>${esc(j.title)}</h2><p class="m">${statusText(j)}</p><p>${esc(j.employer||'Employer not stated')}<br><span class="m">${esc(place(j))}. ${esc(closes(j.closing_date))}</span></p>
 <details><summary>Evidence and apply</summary>
-${['Listed by a source','Closing date not passed','Application link responded','Employer evidence recorded'].map((n,i)=>`<p class="m">${n}: ${j.checks[i]?'yes':'not proven'}</p>`).join('')}
+${['Listed by a source','Closing date not passed','Application link responded','Employer evidence recorded'].map((n,i)=>`<p class="m">${n}: ${checks[i]?'yes':'not proven'}</p>`).join('')}
 <p>Status: ${esc(j.status)}. Last checked: ${esc(j.last_checked||'never')}</p><p>${esc(j.description||'')}</p>
 <p>Salary: ${esc(j.salary||'not disclosed')}</p><p class="m">${esc(j.attribution||'')}</p>
 ${url(j.apply_url)?`<a class="btn go" href="${url(j.apply_url)}" target="_blank" rel="noopener">Apply at source</a>`:''}
 ${url(j.source_url)?`<a class="btn" href="${url(j.source_url)}" target="_blank" rel="noopener">Original listing</a>`:''}
-<button data-report="${esc(j.id)}">Report a problem</button></details></div></article>`;
+<button data-report="${esc(j.id)}">Report a problem</button></details></div></article>`};
 async function feed(){
  main.innerHTML=`<input id="s" type="search" placeholder="Job title or employer" aria-label="Search"><select id="p" aria-label="Province"><option value="">All provinces</option>${PROV.map(p=>`<option>${p}</option>`).join('')}</select><div id="list"></div>`;
  const load=async()=>{const st=view=='verified'?'VERIFIED_OPEN':'SOURCE_LISTED',q=$('#s').value,p=$('#p').value;let jobs,note='';
