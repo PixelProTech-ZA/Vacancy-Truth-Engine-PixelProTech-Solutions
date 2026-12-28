@@ -1,0 +1,90 @@
+diff --git a/README.md b/README.md
+index f174d90..98bfaf8 100644
+--- a/README.md
++++ b/README.md
+@@ -5,8 +5,10 @@
+ 3. `npx wrangler secret put ADMIN_TOKEN` (long random value), then OPENCALL_API_KEY and GOVPOSTS_API_KEY
+ 4. `npx wrangler deploy`
+ Keep GOVPOSTS_COMMERCIAL_PERMISSION "false" until you have written permission.
++## GitHub Pages
++Pages only serves the screens. It calls the Worker set as SERVER in app.js.
+ ## Working
+-PWA, verified and listed feeds, search, province filter, reports, admin evidence and counts, hourly sync and link checks, expiry, GovPosts gate.
++PWA, verified and listed feeds, search, province filter, reports, admin evidence and counts, sync and link checks every 4 hours, expiry, GovPosts gate.
+ ## Not built yet
+ Gemini extraction, matching and fraud detection; user accounts and alerts; duplicate review (a key is stored only); city, category, salary and other filters; pagination and ETags; source toggles, record editing and history viewer; roles (one admin token); privacy policy and data deletion.
+ ## Unconfirmed
+diff --git a/app.js b/app.js
+index 38cc48e..be52377 100644
+--- a/app.js
++++ b/app.js
+@@ -4,9 +4,11 @@ const url=u=>/^https?:\/\//.test(u||'')?esc(u):'';
+ const PROV=['Eastern Cape','Free State','Gauteng','KwaZulu-Natal','Limpopo','Mpumalanga','Northern Cape','North West','Western Cape'];
+ const TEST=[{id:'t1',status:'VERIFIED_OPEN',title:'TEST: IT Support Technician',employer:'Example Employer (not real)',province:'Gauteng',checks:[1,1,1,1]},
+ {id:'t2',status:'SOURCE_LISTED',title:'TEST: Admin Clerk',employer:'Example Department (not real)',province:'Limpopo',checks:[1,1,0,0]}];
++// GitHub Pages has no server. The API runs on the Cloudflare Worker.
++const SERVER='https://vacancy-truth-engine.lindokuhlerojasmabika.workers.dev';
+ let token='',view='listed';
+ const api=async(p,o={})=>{
+- const r=await fetch('/api/'+p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token})}});
++ const r=await fetch((location.hostname.endsWith('github.io')?SERVER:'')+'/api/'+p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token})}});
+  const data=await r.json();
+  if(!r.ok){const error=Error(r.status);error.data=data;throw error}
+  return data;
+diff --git a/cors.test.mjs b/cors.test.mjs
+new file mode 100644
+index 0000000..9fffa6b
+--- /dev/null
++++ b/cors.test.mjs
+@@ -0,0 +1,8 @@
++import w from './worker.js';
++import assert from 'node:assert';
++const P='https://pixelprotech-za.github.io';
++const call=(origin,method='GET')=>w.fetch(new Request('https://x.workers.dev/api/admin',{method,headers:{origin}}),{});
++let r=await call(P,'OPTIONS');assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),P);
++r=await call(P);assert.equal(r.status,401);assert.equal(r.headers.get('access-control-allow-origin'),P);
++r=await call('https://evil.example');assert.equal(r.headers.get('access-control-allow-origin'),null);
++console.log('3 CORS checks passed');
+diff --git a/manifest.webmanifest b/manifest.webmanifest
+index 1341054..73ec79b 100644
+--- a/manifest.webmanifest
++++ b/manifest.webmanifest
+@@ -1,2 +1,2 @@
+-{"id":"/","name":"Vacancy Truth Engine by PixelProTech","short_name":"Vacancy Truth","start_url":"/","scope":"/","display":"standalone","background_color":"#070709","theme_color":"#070709",
++{"name":"Vacancy Truth Engine by PixelProTech","short_name":"Vacancy Truth","start_url":"./","scope":"./","display":"standalone","background_color":"#070709","theme_color":"#070709",
+ "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+diff --git a/sw.js b/sw.js
+index d681d8e..37ee22f 100644
+--- a/sw.js
++++ b/sw.js
+@@ -1,6 +1,6 @@
+-const C='vte-v1',S=['/','/index.html','/app.js','/manifest.webmanifest','/icon-192.png'];
++const C='vte-v2',S=['./','index.html','app.js','manifest.webmanifest','icon-192.png'];
+ self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(S)).then(()=>skipWaiting())));
+-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
++self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('vte-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+- if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;
++ if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.includes('/api/'))return;
+  e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
+diff --git a/worker.js b/worker.js
+index 000379d..cc5cc28 100644
+--- a/worker.js
++++ b/worker.js
+@@ -307,4 +307,15 @@ async function handle(req,env){
+  }
+  return json({},404);
+ }
+-export default{fetch:(r,e)=>handle(r,e).catch(()=>json({error:'server'},500)),scheduled:(_,e,c)=>c.waitUntil(sync(e))};
++const PAGES='https://pixelprotech-za.github.io';
++async function serve(req,env){
++ const cross=req.headers.get('origin')===PAGES&&new URL(req.url).pathname.startsWith('/api/');
++ if(cross&&req.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':PAGES,'access-control-allow-methods':'GET,POST','access-control-allow-headers':'authorization,content-type','access-control-max-age':'86400',vary:'origin'}});
++ const res=await handle(req,env).catch(()=>json({error:'server'},500));
++ if(!cross)return res;
++ const out=new Response(res.body,res);
++ out.headers.set('access-control-allow-origin',PAGES);
++ out.headers.set('vary','origin');
++ return out;
++}
++export default{fetch:serve,scheduled:(_,e,c)=>c.waitUntil(sync(e))};
