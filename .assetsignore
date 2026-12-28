@@ -30,3 +30,6 @@ README.md
 *.test.mjs
 
 *.test.mjs
+
+fix_sync.py
+govposts-diagnostic.js
