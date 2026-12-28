@@ -10,7 +10,7 @@ crons = ["17 */4 * * *"]
 [vars]
 ENVIRONMENT = "production"
 GOVPOSTS_COMMERCIAL_PERMISSION = "false"
-OPENCALL_JOBS_PATH = "/vacancies?per_page=12&sort=published_on&direction=desc"
+OPENCALL_JOBS_PATH = "/vacancies?per_page=100&sort=published_on&direction=desc"
 [[d1_databases]]
 binding = "DB"
 database_name = "vte"

@@ -26,3 +26,5 @@ README.md
 .dev.vars
 
 .env
+
+*.test.mjs

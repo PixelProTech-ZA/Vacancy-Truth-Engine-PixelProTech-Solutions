@@ -4,8 +4,13 @@ const url=u=>/^https?:\/\//.test(u||'')?esc(u):'';
 const PROV=['Eastern Cape','Free State','Gauteng','KwaZulu-Natal','Limpopo','Mpumalanga','Northern Cape','North West','Western Cape'];
 const TEST=[{id:'t1',status:'VERIFIED_OPEN',title:'TEST: IT Support Technician',employer:'Example Employer (not real)',province:'Gauteng',checks:[1,1,1,1]},
 {id:'t2',status:'SOURCE_LISTED',title:'TEST: Admin Clerk',employer:'Example Department (not real)',province:'Limpopo',checks:[1,1,0,0]}];
-let token='',view='verified';
-const api=async(p,o={})=>{const r=await fetch('/api/'+p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token})}});if(!r.ok)throw Error(r.status);return r.json()};
+let token='',view='listed';
+const api=async(p,o={})=>{
+ const r=await fetch('/api/'+p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token})}});
+ const data=await r.json();
+ if(!r.ok){const error=Error(r.status);error.data=data;throw error}
+ return data;
+};
 const card=j=>`<article><div class="q" role="img" aria-label="${j.checks.filter(Boolean).length} of 4 checks passed">${j.checks.map(c=>`<i class="${c?'on':''}"></i>`).join('')}</div><div>
 <h2>${esc(j.title)}</h2><p>${esc(j.employer||'Employer not stated')}<br><span class="m">${esc([j.city,j.province].filter(Boolean).join(', ')||'Location not stated')}. Closes: ${esc(j.closing_date||'not stated')}</span></p>
 <details><summary>Evidence and apply</summary>
@@ -31,13 +36,63 @@ async function admin(){
  try{const d=await api('admin');main.innerHTML=`<button class="go" id="sync">Sync and check now</button>
  <h2>Connections</h2>${Object.entries(d.sources).map(([k,v])=>`<p>${esc(k)}: ${esc(v)}</p>`).join('')}
  <h2>Vacancies</h2>${d.counts.map(c=>`<p>${esc(c.status)}: ${c.n}</p>`).join('')||'<p>None yet.</p>'}
- <h2>Record evidence</h2><input id="id" placeholder="Vacancy ID"><select id="a"><option value="confirm">Employer evidence shows open</option><option value="CLOSED">Closed</option><option value="FILLED">Filled</option><option value="WITHDRAWN">Withdrawn</option><option value="SUSPICIOUS">Suspicious</option></select><textarea id="n" placeholder="What you saw, and where"></textarea><button id="save">Save evidence</button>
+ <h2>Record evidence</h2><input id="id" placeholder="Vacancy ID"><select id="a"><option value="confirm">Employer evidence shows open</option><option value="CLOSED">Closed</option><option value="FILLED">Filled</option><option value="WITHDRAWN">Withdrawn</option><option value="SUSPICIOUS">Suspicious</option></select><input id="u" type="url" placeholder="Employer application URL (HTTPS; optional)"><p class="m">Only provide this URL when confirming an open vacancy. It must be checked again before verification.</p><textarea id="n" placeholder="What you saw, and where"></textarea><button id="save">Save evidence</button><p id="feedback" class="m" role="status"></p>
  <h2>Recent reports</h2>${d.reports.map(r=>`<p>${esc(r.job_id)}: ${esc(r.reason)}</p>`).join('')||'<p>None.</p>'}`;
-  $('#sync').onclick=async()=>{await api('admin/sync',{method:'POST'});admin()};
-  $('#save').onclick=async()=>{try{await api('admin/evidence',{method:'POST',body:JSON.stringify({id:$('#id').value,action:$('#a').value,note:$('#n').value})});admin()}catch{$('#save').textContent='Not saved. Check ID and note'}}
+  $('#sync').onclick=async()=>{
+   const button=$('#sync');
+   button.disabled=true;
+   button.textContent='Syncing…';
+   let result;
+   try{
+    result=await api('admin/sync',{method:'POST'});
+   }catch(e){
+    result=e.data||{sources:[{source:'sync',message:'Request failed ('+e.message+')'}]};
+   }
+   await admin();
+   const status=document.createElement('p');
+   status.className='m';
+   status.setAttribute('role','status');
+   status.textContent=(result.sources||[]).map(s=>s.source+': '+s.message).join(' | ')||'No source results returned.';
+   $('#sync')?.after(status);
+  };
+  $('#save').onclick=async()=>{
+   const button=$('#save'),feedback=$('#feedback');
+   const action=$('#a').value,apply_url=$('#u').value.trim();
+   if(apply_url&&action!=='confirm'){
+    feedback.textContent='Clear the application URL unless you are confirming an open vacancy.';
+    return;
+   }
+   button.disabled=true;
+   feedback.textContent='Saving evidence…';
+   try{
+    const result=await api('admin/evidence',{
+     method:'POST',
+     body:JSON.stringify({
+      id:$('#id').value.trim(),
+      action,
+      note:$('#n').value,
+      apply_url
+     })
+    });
+    await admin();
+    const status=$('#feedback');
+    if(status)status.textContent=action!=='confirm'
+     ?`Decision saved: ${action}.`
+     :result.link_check_pending
+      ?'URL saved. A fresh link check is pending; this vacancy is not yet verified.'
+      :'Evidence saved. Verification still depends on a successful application-link check.';
+   }catch(e){
+    button.disabled=false;
+    feedback.textContent=e.message==='400'
+     ?'Not saved. Check the HTTPS URL, action and evidence note.'
+     :e.message==='404'
+      ?'Vacancy ID not found.'
+      :'Not saved. Check the connection and try again.';
+   }
+  }
  }catch{token='';main.innerHTML='<p>Sign-in failed or server unreachable. Tap Admin to try again.</p>'}}
 function go(v){view=v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v==v?'page':'false'));v=='how'?how():v=='admin'?admin():feed()}
 document.onclick=async e=>{const v=e.target.dataset.v,r=e.target.dataset.report;if(v)go(v);
  if(r){const b=e.target;if(!b.nextElementSibling){b.insertAdjacentHTML('afterend','<select aria-label="Reason"><option>Filled</option><option>Closed</option><option>Broken link</option><option>Suspicious</option><option>Incorrect details</option><option>Duplicate</option></select>');b.textContent='Send report';return}
   try{await api('report',{method:'POST',body:JSON.stringify({id:r,reason:b.nextElementSibling.value})});b.textContent='Report sent'}catch{b.textContent='Report not sent'}}};
-go('verified');if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+go('listed');if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
