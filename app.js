@@ -5,7 +5,7 @@ const PROV=['Eastern Cape','Free State','Gauteng','KwaZulu-Natal','Limpopo','Mpu
 const TEST=[{id:'t1',status:'VERIFIED_OPEN',title:'TEST: IT Support Technician',employer:'Example Employer (not real)',province:'Gauteng',checks:[1,1,1,1]},
 {id:'t2',status:'SOURCE_LISTED',title:'TEST: Admin Clerk',employer:'Example Department (not real)',province:'Limpopo',checks:[1,1,0,0]}];
 // GitHub Pages has no server. Paste the Worker address here (no trailing slash), e.g. https://name.account.workers.dev
-const SERVER='';
+const SERVER='https://vacancy-truth-engine.lindokuhlerojasmabika.workers.dev';
 let token='',view='listed';
 const api=async(p,o={})=>{
  const r=await fetch((location.hostname.endsWith('github.io')?SERVER:'')+'/api/'+p,{...o,headers:{'content-type':'application/json',...(token&&{authorization:'Bearer '+token})}});
