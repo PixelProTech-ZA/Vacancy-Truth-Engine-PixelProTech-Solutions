@@ -140,7 +140,7 @@ async function sync(env){
 
     const province=gov
       ?pick(x,'province')
-      :x.provinces?.[0]||pick(x,'province','region');
+      :x.provinces?.[0]||pick(x,'province','region')||['Eastern Cape','Free State','Gauteng','KwaZulu-Natal','Limpopo','Mpumalanga','Northern Cape','North West','Western Cape'].find(p=>(city||'').includes(p))||null;
 
     const description=gov
       ?pick(x,'requirements_summary')
