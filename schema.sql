@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS vacancies(id TEXT PRIMARY KEY,source TEXT,title TEXT,employer TEXT,province TEXT,city TEXT,description TEXT,salary TEXT,closing_date TEXT,source_url TEXT,apply_url TEXT,attribution TEXT,dup_key TEXT,seen_at INTEGER,checked_at INTEGER,link_ok INTEGER,confirmed_at INTEGER,override TEXT);
+CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,at INTEGER,type TEXT,ref TEXT,note TEXT);
