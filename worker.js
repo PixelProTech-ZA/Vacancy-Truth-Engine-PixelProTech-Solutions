@@ -18,18 +18,18 @@ async function sync(env){
    const r=await fetch(s.url(env),{headers:{authorization:'Bearer '+env[s.key]}});
    if(!r.ok)throw Error('HTTP '+r.status);
    const b=await r.json(),list=b.data||b.jobs||b.results||(Array.isArray(b)?b:[]);
-   for(const x of list){
+   for(const x of list.slice(0,12)){
     const sid=pick(x,'id','slug','reference'),title=pick(x,'title','job_title');if(!sid||!title)continue;
-    const emp=pick(x,'employer','company','employer_name','department'),city=pick(x,'city','centre','location'),link=pick(x,'url','source_url','listing_url','link');
+    const emp=pick(x,'organisation','employer','company','employer_name','department'),city=pick(x,'city','centre','location'),link=pick(x,'url','source_url','listing_url','link');
     const dup=[emp,title,city].map(v=>(v||'').toLowerCase().replace(/\W/g,'')).join('|');
     await env.DB.prepare(`INSERT INTO vacancies(id,source,title,employer,province,city,description,salary,closing_date,source_url,apply_url,attribution,dup_key,seen_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET title=excluded.title,employer=excluded.employer,province=excluded.province,city=excluded.city,description=excluded.description,salary=excluded.salary,closing_date=excluded.closing_date,source_url=excluded.source_url,apply_url=excluded.apply_url,seen_at=excluded.seen_at`)
-     .bind(`${name}:${sid}`,name,title,emp,pick(x,'province','region'),city,pick(x,'description','summary'),pick(x,'salary','salary_text'),pick(x,'closing_date','closes_at','deadline'),link,pick(x,'apply_url','application_url')||link,b.attribution?.text||s.credit,dup,Date.now()).run();
+     .bind(`${name}:${sid}`,name,title,emp,x.provinces?.[0]||pick(x,'province','region'),city,pick(x,'description','summary'),pick(x,'salary','salary_text'),pick(x,'closing_date','closes_at','deadline'),pick(x,'opencall_url')||link,pick(x,'apply_url','application_url')||link,b.attribution?.text||s.credit,dup,Date.now()).run();
    }
    await log(env,'sync',name,`ok, ${list.length} records`);
   }catch(e){await log(env,'sync',name,'failed: '+e.message)}
  }
- const{results}=await env.DB.prepare('SELECT id,apply_url FROM vacancies WHERE apply_url IS NOT NULL AND (checked_at IS NULL OR checked_at<?) ORDER BY checked_at LIMIT 20').bind(Date.now()-12*HOUR).all();
+ const{results}=await env.DB.prepare('SELECT id,apply_url FROM vacancies WHERE apply_url IS NOT NULL AND (checked_at IS NULL OR checked_at<?) ORDER BY checked_at LIMIT 8').bind(Date.now()-12*HOUR).all();
  for(const j of results){
   let ok=null;
   if(j.apply_url.startsWith('https://'))try{const r=await fetch(j.apply_url,{signal:AbortSignal.timeout(8000)});ok=r.ok?1:0}catch{ok=0}

@@ -6,12 +6,12 @@ directory = "."
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
 [triggers]
-crons = ["17 * * * *"]
+crons = ["17 */4 * * *"]
 [vars]
 ENVIRONMENT = "production"
 GOVPOSTS_COMMERCIAL_PERMISSION = "false"
-OPENCALL_JOBS_PATH = "/jobs"
+OPENCALL_JOBS_PATH = "/vacancies?per_page=12&sort=published_on&direction=desc"
 [[d1_databases]]
 binding = "DB"
 database_name = "vte"
-database_id = "PASTE_ID_HERE"
+database_id = "05c6a99e-fc04-45a1-9204-11d2b1922436"
