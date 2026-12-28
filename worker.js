@@ -307,4 +307,15 @@ async function handle(req,env){
  }
  return json({},404);
 }
-export default{fetch:(r,e)=>handle(r,e).catch(()=>json({error:'server'},500)),scheduled:(_,e,c)=>c.waitUntil(sync(e))};
+const PAGES='https://pixelprotech-za.github.io';
+async function serve(req,env){
+ const cross=req.headers.get('origin')===PAGES&&new URL(req.url).pathname.startsWith('/api/');
+ if(cross&&req.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':PAGES,'access-control-allow-methods':'GET,POST','access-control-allow-headers':'authorization,content-type','access-control-max-age':'86400',vary:'origin'}});
+ const res=await handle(req,env).catch(()=>json({error:'server'},500));
+ if(!cross)return res;
+ const out=new Response(res.body,res);
+ out.headers.set('access-control-allow-origin',PAGES);
+ out.headers.set('vary','origin');
+ return out;
+}
+export default{fetch:serve,scheduled:(_,e,c)=>c.waitUntil(sync(e))};
